@@ -37,25 +37,53 @@ import yaml
 import ament_index_python.packages
 import launch
 import launch_ros.actions
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
 
 
 def generate_launch_description():
+    # Declare launch arguments
+    device_ip_arg = DeclareLaunchArgument('device_ip', default_value='192.168.1.201')
+    port_arg = DeclareLaunchArgument('port', default_value='2368')
+    frame_id_arg = DeclareLaunchArgument('frame_id', default_value='velodyne')
+    npackets_arg = DeclareLaunchArgument('npackets', default_value='0')
+    timestamp_first_packet_arg = DeclareLaunchArgument('timestamp_first_packet', default_value='false')
+
     driver_share_dir = ament_index_python.packages.get_package_share_directory('velodyne_driver')
     driver_params_file = os.path.join(driver_share_dir, 'config', 'VLP16-velodyne_driver_node-params.yaml')
-    velodyne_driver_node = launch_ros.actions.Node(package='velodyne_driver',
-                                                   executable='velodyne_driver_node',
-                                                   output='both',
-                                                   parameters=[driver_params_file])
+
+    # Load base params from file, then override with launch arguments
+    velodyne_driver_node = launch_ros.actions.Node(
+        package='velodyne_driver',
+        executable='velodyne_driver_node',
+        output='both',
+        parameters=[
+            driver_params_file,
+            {
+                'device_ip': LaunchConfiguration('device_ip'),
+                'port': LaunchConfiguration('port'),
+                'frame_id': LaunchConfiguration('frame_id'),
+                'npackets': LaunchConfiguration('npackets'),
+                'timestamp_first_packet': LaunchConfiguration('timestamp_first_packet'),
+            }
+        ])
 
     convert_share_dir = ament_index_python.packages.get_package_share_directory('velodyne_pointcloud')
     convert_params_file = os.path.join(convert_share_dir, 'config', 'VLP16-velodyne_transform_node-params.yaml')
+    calibration_arg = DeclareLaunchArgument(
+        'calibration',
+        default_value=os.path.join(convert_share_dir, 'params', 'VLP16db.yaml'))
+
     with open(convert_params_file, 'r') as f:
         convert_params = yaml.safe_load(f)['velodyne_transform_node']['ros__parameters']
-    convert_params['calibration'] = os.path.join(convert_share_dir, 'params', 'VLP16db.yaml')
-    velodyne_transform_node = launch_ros.actions.Node(package='velodyne_pointcloud',
-                                                      executable='velodyne_transform_node',
-                                                      output='both',
-                                                      parameters=[convert_params])
+    velodyne_transform_node = launch_ros.actions.Node(
+        package='velodyne_pointcloud',
+        executable='velodyne_transform_node',
+        output='both',
+        parameters=[
+            convert_params,
+            {'calibration': LaunchConfiguration('calibration')}
+        ])
 
     laserscan_share_dir = ament_index_python.packages.get_package_share_directory('velodyne_laserscan')
     laserscan_params_file = os.path.join(laserscan_share_dir, 'config', 'default-velodyne_laserscan_node-params.yaml')
@@ -65,14 +93,20 @@ def generate_launch_description():
                                                       parameters=[laserscan_params_file])
 
 
-    return launch.LaunchDescription([velodyne_driver_node,
-                                     velodyne_transform_node,
-                                     velodyne_laserscan_node,
-
-                                     launch.actions.RegisterEventHandler(
-                                         event_handler=launch.event_handlers.OnProcessExit(
-                                             target_action=velodyne_driver_node,
-                                             on_exit=[launch.actions.EmitEvent(
-                                                 event=launch.events.Shutdown())],
-                                         )),
-                                     ])
+    return launch.LaunchDescription([
+        device_ip_arg,
+        port_arg,
+        frame_id_arg,
+        npackets_arg,
+        timestamp_first_packet_arg,
+        calibration_arg,
+        velodyne_driver_node,
+        velodyne_transform_node,
+        velodyne_laserscan_node,
+        launch.actions.RegisterEventHandler(
+            event_handler=launch.event_handlers.OnProcessExit(
+                target_action=velodyne_driver_node,
+                on_exit=[launch.actions.EmitEvent(
+                    event=launch.events.Shutdown())],
+            )),
+    ])
