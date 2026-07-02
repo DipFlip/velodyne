@@ -102,6 +102,9 @@ Transform::Transform(const rclcpp::NodeOptions & options)
   std::string fixed_frame = this->declare_parameter("fixed_frame", "");
   std::string target_frame = this->declare_parameter("target_frame", "");
   bool organize_cloud = this->declare_parameter("organize_cloud", true);
+  // Clamp per-point time to <= 0 so end-stamped clouds satisfy cartographer_ros's
+  // CHECK(point.time <= 0.f). Default false to preserve upstream behaviour.
+  bool clamp_point_time = this->declare_parameter("clamp_point_time", false);
 
   RCLCPP_INFO(this->get_logger(), "correction angles: %s", calibration_file.c_str());
 
@@ -134,7 +137,7 @@ Transform::Transform(const rclcpp::NodeOptions & options)
       &diag_min_freq_, &diag_max_freq_, 0.1, 10),
     diagnostic_updater::TimeStampStatusParam());
 
-  data_->setParameters(min_range, max_range, view_direction, view_width);
+  data_->setParameters(min_range, max_range, view_direction, view_width, clamp_point_time);
   container_ptr_->configure(min_range, max_range, target_frame, fixed_frame);
 }
 

@@ -145,7 +145,9 @@ public:
     const velodyne_msgs::msg::VelodynePacket & pkt, DataContainerBase & data,
     const rclcpp::Time & scan_start_time);
 
-  void setParameters(double min_range, double max_range, double view_direction, double view_width);
+  void setParameters(
+    double min_range, double max_range, double view_direction, double view_width,
+    bool clamp_point_time = false);
 
   int scansPerPacket() const;
 
@@ -160,6 +162,7 @@ private:
     double max_range;             ///< maximum range to publish
     int min_angle;                ///< minimum angle to publish
     int max_angle;                ///< maximum angle to publish
+    bool clamp_point_time;        ///< clamp per-point time to <= 0 (see below)
   };
   Config config_{};
 

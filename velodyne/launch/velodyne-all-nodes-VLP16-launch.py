@@ -48,6 +48,7 @@ def generate_launch_description():
     frame_id_arg = DeclareLaunchArgument('frame_id', default_value='velodyne')
     npackets_arg = DeclareLaunchArgument('npackets', default_value='0')
     timestamp_first_packet_arg = DeclareLaunchArgument('timestamp_first_packet', default_value='false')
+    clamp_point_time_arg = DeclareLaunchArgument('clamp_point_time', default_value='false')
 
     driver_share_dir = ament_index_python.packages.get_package_share_directory('velodyne_driver')
     driver_params_file = os.path.join(driver_share_dir, 'config', 'VLP16-velodyne_driver_node-params.yaml')
@@ -82,7 +83,10 @@ def generate_launch_description():
         output='both',
         parameters=[
             convert_params,
-            {'calibration': LaunchConfiguration('calibration')}
+            {
+                'calibration': LaunchConfiguration('calibration'),
+                'clamp_point_time': LaunchConfiguration('clamp_point_time'),
+            }
         ])
 
     laserscan_share_dir = ament_index_python.packages.get_package_share_directory('velodyne_laserscan')
@@ -99,6 +103,7 @@ def generate_launch_description():
         frame_id_arg,
         npackets_arg,
         timestamp_first_packet_arg,
+        clamp_point_time_arg,
         calibration_arg,
         velodyne_driver_node,
         velodyne_transform_node,

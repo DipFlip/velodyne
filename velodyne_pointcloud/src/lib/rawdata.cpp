@@ -70,10 +70,12 @@ RawData::RawData(const std::string & calibration_file, const std::string & model
 
 /** Update parameters: conversions and update */
 void RawData::setParameters(
-  double min_range, double max_range, double view_direction, double view_width)
+  double min_range, double max_range, double view_direction, double view_width,
+  bool clamp_point_time)
 {
   config_.min_range = min_range;
   config_.max_range = max_range;
+  config_.clamp_point_time = clamp_point_time;
 
   // converting angle parameters into the velodyne reference (rad)
   double tmp_min_angle = view_direction + view_width / 2;
@@ -329,6 +331,13 @@ void RawData::unpack(
         if (timing_offsets_.size()) {
           time = timing_offsets_[i][j] + time_diff_start_to_this_packet;
         }
+        // When the cloud is stamped at the scan end (timestamp_first_packet=false),
+        // per-point times must be <= 0. The last packet's intra-firing offsets can
+        // round a few points just past 0, which trips cartographer_ros's fatal
+        // CHECK(point.time <= 0.f). Clamp to keep that invariant (sub-us, harmless).
+        if (config_.clamp_point_time && time > 0.0f) {
+          time = 0.0f;
+        }
 
         if (tmp.uint == 0) {  // no valid laser beam return
           // call to addPoint is still required since output could be organized
@@ -546,6 +555,10 @@ void RawData::unpack_vls128(
       if (timing_offsets_.size()) {
         time = timing_offsets_[block / 4][firing_order + laser_number / 64] +
           time_diff_start_to_this_packet;
+      }
+      // Keep per-point time <= 0 for end-stamped clouds (see note in unpack()).
+      if (config_.clamp_point_time && time > 0.0f) {
+        time = 0.0f;
       }
 
       velodyne_pointcloud::LaserCorrection & corrections =
@@ -811,6 +824,10 @@ void RawData::unpack_vlp16(
           float time = 0;
           if (timing_offsets_.size()) {
             time = timing_offsets_[block][firing * 16 + dsr] + time_diff_start_to_this_packet;
+          }
+          // Keep per-point time <= 0 for end-stamped clouds (see note in unpack()).
+          if (config_.clamp_point_time && time > 0.0f) {
+            time = 0.0f;
           }
 
           data.addPoint(
